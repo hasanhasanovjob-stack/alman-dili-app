@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Alman dili B1 yolu</title>
 <meta name="claude:search" content="Alman dilini A1-dən B1 səviyyəsinə qədər öyrənmək üçün 24 dərslik tətbiq. Yol xəritəsi, səsli söz kartları, qrammatika izahları, testlər, gündəlik tapşırıqlar və B1 imtahanına hazırlıq bölməsi var. Bir neçə nəfər birlikdə öyrənir və irəliləyişini komanda cədvəlində görür. Duolingo və dil kursu dəftərinə bənzəyir.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#141414">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -244,6 +248,12 @@ const yest=()=>{const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear
 
 let P={done:{},xp:0,streak:0,last:'',dDate:'',daily:[false,false,false,false]};
 let db=null,uid=null,tts=null,user=null,ready=false;
+const SA=typeof window.claude==='undefined';
+const hasSS=SA&&'speechSynthesis' in window;
+const canSay=()=>!!tts||hasSS;
+function ssLine(text,cancel){const u=new SpeechSynthesisUtterance(text);u.lang='de-DE';u.rate=.9;try{const v=speechSynthesis.getVoices().find(v=>(v.lang||'').toLowerCase().startsWith('de'));if(v)u.voice=v}catch(e){}if(cancel)speechSynthesis.cancel();speechSynthesis.speak(u)}
+function say(text){if(tts){tts.speak(text,{language:'de',rate:.9}).catch(()=>{});return}if(hasSS)ssLine(text,true)}
+function sayDlg(lines){if(tts){tts.speak(lines.map(([w,s])=>({text:s,voice:w==='A'?'airy':'rounded',language:'de'}))).catch(()=>{});return}if(hasSS){speechSynthesis.cancel();lines.forEach(([w,s])=>ssLine(s,false))}}
 
 function loadLocal(){try{const s=localStorage.getItem('deB1');if(s)P=Object.assign(P,JSON.parse(s))}catch(e){}}
 function saveLocal(){try{localStorage.setItem('deB1',JSON.stringify(P))}catch(e){}}
@@ -293,14 +303,14 @@ function lesson(id){
   h+=`<div class="tabs">${tabs.map(([k,n])=>`<button data-tab="${k}" class="${k===curTab?'on':''}">${n}</button>`).join('')}</div><div id="tabBody"></div>`;
   $('#lesson').innerHTML=h;tab(curTab);
 }
-function spk(text){return tts?`<button class="spk" data-say="${esc(text)}" aria-label="Dinlə">🔊</button>`:''}
+function spk(text){return canSay()?`<button class="spk" data-say="${esc(text)}" aria-label="Dinlə">🔊</button>`:''}
 function tab(k){
   curTab=k;const c=C[curL];
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===k));
   let h='';
   if(k==='soz')h=c.words.map(([d,a,e])=>`<div class="word"><div><div class="de">${d}</div><div>${a}</div><div class="ex">${e}</div></div>${spk(d+'. '+e)}</div>`).join('');
   if(k==='qram')h=c.gram;
-  if(k==='dlg')h=`<div class="row">${tts?`<button class="pri" id="playDlg">🔊 Dialoqu dinlə</button>`:''}</div><div class="dlg">${c.dlg.map(([w,s])=>`<p><b>${w}:</b> ${s}</p>`).join('')}</div><p class="note">Əvvəl dinlə, sonra partnyorla rolları dəyiş və ucadan oxu.</p>`;
+  if(k==='dlg')h=`<div class="row">${canSay()?`<button class="pri" id="playDlg">🔊 Dialoqu dinlə</button>`:''}</div><div class="dlg">${c.dlg.map(([w,s])=>`<p><b>${w}:</b> ${s}</p>`).join('')}</div><p class="note">Əvvəl dinlə, sonra partnyorla rolları dəyiş və ucadan oxu.</p>`;
   if(k==='dan')h=`<p>Bu hissəni Hasan və Nurlan cütlükdə edir. Telefonla da olar. Hər tapşırığa 2–3 dəqiqə.</p><ol>${c.speak.map(s=>`<li style="margin-bottom:10px">${s}</li>`).join('')}</ol>`;
   if(k==='test')h=quiz();
   $('#tabBody').innerHTML=h;
@@ -349,7 +359,7 @@ function flash(){
 }
 
 async function board(){
-  if(!db){$('#lbBody').innerHTML='<tr><td colspan="4">Komanda cədvəli bu görünüşdə əlçatan deyil. Səhifəni claude.ai-də daxil olaraq aç.</td></tr>';return}
+  if(!db){$('#lbBody').innerHTML=SA?'<tr><td colspan="4">Bu versiyada hər kəsin irəliləyişi öz telefonunda saxlanır. Ortaq komanda cədvəli tezliklə əlavə olunacaq.</td></tr>':'<tr><td colspan="4">Komanda cədvəli bu görünüşdə əlçatan deyil. Səhifəni claude.ai-də daxil olaraq aç.</td></tr>';return}
   try{
     db.collection('progress').onSnapshot(async snap=>{
       const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.xp||0)-(a.xp||0));
@@ -381,9 +391,9 @@ document.addEventListener('click',e=>{
   if(t.dataset.tab){tab(t.dataset.tab);return}
   if(t.dataset.q!==undefined){pick(+t.dataset.q,+t.dataset.o);return}
   if(t.id==='again'){tab('test');return}
-  if(t.dataset.say&&tts){tts.speak(t.dataset.say,{language:'de',rate:.9}).catch(()=>{});return}
-  if(t.id==='playDlg'&&tts){const c=C[curL];tts.speak(c.dlg.map(([w,s])=>({text:s,voice:w==='A'?'airy':'rounded',language:'de'}))).catch(()=>{});return}
-  if(t.id==='copyLink'){const u='https://claude.ai/artifact/64BqZUfzZnDubh3cBiM2XV';try{navigator.clipboard.writeText(u).then(()=>{$('#copyMsg').textContent='Kopyalandı! İndi WhatsApp-a və ya mesaja yapışdır.'},()=>{$('#copyMsg').textContent=u})}catch(e){$('#copyMsg').textContent=u}return}
+  if(t.dataset.say){say(t.dataset.say);return}
+  if(t.id==='playDlg'){sayDlg(C[curL].dlg);return}
+  if(t.id==='copyLink'){const u=SA?location.origin+location.pathname:'https://claude.ai/artifact/64BqZUfzZnDubh3cBiM2XV';try{navigator.clipboard.writeText(u).then(()=>{$('#copyMsg').textContent='Kopyalandı! İndi WhatsApp-a və ya mesaja yapışdır.'},()=>{$('#copyMsg').textContent=u})}catch(e){$('#copyMsg').textContent=u}return}
   if(t.id==='fc'){flip=!flip;flash();return}
   if(t.id==='fNext'){fi=(fi+1)%deck.length;flip=false;flash();return}
   if(t.id==='fPrev'){fi=(fi-1+deck.length)%deck.length;flip=false;flash();return}
@@ -400,6 +410,18 @@ $('#exam').innerHTML=EXAM.map(([n,t,d])=>`<div class="card"><h3>${n}</h3><p clas
 $('#examPlan').innerHTML=PLAN.map(([n,d])=>`<div class="mod"><b>${n}</b><br>${d}</div>`).join('');
 
 loadLocal();route();
+if(SA){
+  $('#who').textContent='Bu cihaz';
+  $('#saveNote').textContent='İrəliləyiş bu telefonda (brauzerdə) saxlanır. İnternetsiz də işləyir.';
+  $('#copyMsg').textContent=location.origin+location.pathname;
+  const b=$('#inst');b.textContent='Telefona əlavə et';
+  $('#instHelp').innerHTML='<b>Telefona tətbiq kimi əlavə etmək</b><ol style="margin:8px 0"><li><b>iPhone (Safari):</b> aşağıda Paylaş düyməsi (kvadrat və ox) → <b>Ana ekrana əlavə et</b> (Add to Home Screen).</li><li><b>Android (Chrome):</b> sağ yuxarıda ⋮ → <b>Tətbiqi quraşdır</b> və ya <b>Ana ekrana əlavə et</b>.</li></ol>Bir dəfə açandan sonra internetsiz də işləyir. <button id="instX" style="margin-top:8px">Bağla</button>';
+  let dp=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
+  b.onclick=()=>{if(dp){dp.prompt();dp=null;return}$('#instHelp').hidden=false;$('#instHelp').scrollIntoView({block:'nearest'})};
+  document.addEventListener('click',e=>{if(e.target.id==='instX')$('#instHelp').hidden=true});
+  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+  board();
+}else{
 
 (async()=>{
   try{tts=await claude.use('tts');if(tts)route()}catch(e){}
@@ -434,6 +456,7 @@ loadLocal();route();
     route();board();
   }catch(e){clearTimeout(timer);$('#saveNote').textContent='İrəliləyiş bu brauzerdə saxlanır.';$('#who').textContent='Sən';board()}
 })();
+}
 }
 </script>
 </body>
